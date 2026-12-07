@@ -3,6 +3,17 @@ var BASE="https://shawrmahouse.github.io/Order/";
 var N=window.$nuxt,S=N&&N.$store;
 if(!S||!S.state||!S.state.concept){alert("الاختصار ده بيشتغل على موقع بيت الشاورما.\nافتح order.shawarmahouse.com.sa واطلب، وبعدين دوسه.");return}
 var st=S.state;
+/* --- العنوان: نحفظ اختيار المستخدم (توصيل/استلام + العنوان + الفرع) ونرجّعه لما الموقع ينساه --- */
+var AK="gx_addr",AU=N.$auth&&N.$auth.$storage;
+var addrSave=function(){try{var c=st.cart;if(!c.type)return;localStorage.setItem(AK,JSON.stringify({t:c.type,td:c.temporaryDelivery||null,nb:c.nearestBranch||null,ll:c.lastLocationSelected||null,at:Date.now()}))}catch(e){}};
+var addrLoad=function(){try{return JSON.parse(localStorage.getItem(AK)||"null")}catch(e){return null}};
+var addrLabel=function(a){if(!a)return"";if(a.td&&a.td.line1)return"توصيل إلى: "+a.td.line1;if(a.ll&&a.ll.name)return"استلام من فرع: "+(typeof a.ll.name=="object"?nm(a.ll.name):a.ll.name);return a.t||""};
+var addrRestore=function(){var a=addrLoad();if(!a||!a.t)return null;try{
+S.commit("cart/SET_TEMPORARY_DELIVERY",a.td||null);S.commit("cart/SET_NEAREST_BRANCH",a.nb||null);S.commit("cart/SET_LAST_LOCATION",a.ll||null);S.commit("cart/SET_TYPE",a.t);
+if(AU){try{AU.setCookie("solo_order_type",a.t,{path:"/",sameSite:"lax",maxAge:10800})}catch(e){}
+if(a.td){try{AU.setUniversal("temporary_delivery",a.td)}catch(e){}}if(a.nb){try{AU.setUniversal("nearest_branch",a.nb)}catch(e){}}}
+}catch(e){return null}return a};
+addrSave();var addrW=setInterval(addrSave,2000);setTimeout(function(){clearInterval(addrW)},36e5);
 if(!st.concept.categoryItems||!st.concept.categoryItems.length){alert("المنيو لسه بيحمّل، استنى ثانية وجرب تاني");return}
 var nm=function(x){if(x&&typeof x=="object"){return x["ar-sa"]||x.ar||x["en-us"]||x[Object.keys(x)[0]]||""}return x==null?"":String(x)};
 var G={},M={},I={},C={};
@@ -23,6 +34,7 @@ location.href=BASE+"#add="+encodeURIComponent(JSON.stringify(out));
 return}
 if(st.cart.items.length&&!confirm("السلة فيها أصناف دلوقتي. أمسحها وأحط الطلب الجماعي؟"))return;
 S.commit("cart/EMPTY_CART");
+var addr=st.cart.type?null:addrRestore(),addrNow=st.cart.type?addrLabel({t:st.cart.type,td:st.cart.temporaryDelivery,ll:st.cart.lastLocationSelected}):"";
 var pcs=0,skip=[];
 data.forEach(function(r){
 var id=r[0],mods=r[1]||[],q=r[2]||1,note=r[3]||null,name=r[4]||String(id),it=I[id];
@@ -37,7 +49,7 @@ S.commit("cart/ADD_ITEM",{id:it.id,price:it.price,description:it.description,qua
 pcs+=q});
 localStorage.setItem("items",JSON.stringify(st.cart.items));
 history.replaceState(null,"",location.pathname);
-alert("اتضاف "+pcs+" صنف للسلة ✔"+(skip.length?"\n\nدول مش لاقيهم بنفس الاختيارات، ضيفهم بإيدك:\n- "+skip.join("\n- "):""));
+alert("اتضاف "+pcs+" صنف للسلة ✔"+(addr?"\n"+addrLabel(addr)+" (اتحط تلقائي)":addrNow?"\n"+addrNow:"\n\nاختار نوع الطلب والعنوان مرة واحدة، والمرة الجاية هيتحطوا لوحدهم.")+(skip.length?"\n\nدول مش لاقيهم بنفس الاختيارات، ضيفهم بإيدك:\n- "+skip.join("\n- "):""));
 var cb=[].slice.call(document.querySelectorAll("button,a")).find(function(b){return/عرض الطلبات|View/i.test(b.innerText||"")});
 if(cb)cb.click();
 }catch(e){alert("حصلت مشكلة: "+e.message)}})();
